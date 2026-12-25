@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ne">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mero PWA App</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 24px auto; padding: 0 16px; background: #0f172a; color: #f8fafc; }
+    form { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    input, button { padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; font-size: 15px; }
+    input { background: #1e293b; color: #fff; flex: 1; min-width: 140px; }
+    button { background: #2563eb; color: #fff; border: none; cursor: pointer; }
+    button.secondary { background: #334155; }
+    ul { list-style: none; padding: 0; }
+    li { background: #1e293b; padding: 10px 12px; border-radius: 8px; margin-bottom: 8px; display: flex; justify-content: space-between; }
+    #status { font-size: 14px; color: #94a3b8; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <h2>Mero PWA App</h2>
+  <div id="status">तयार छ</div>
+
+  <form id="entryForm">
+    <input id="name" type="text" placeholder="नाम / विवरण" required />
+    <input id="amount" type="number" step="any" placeholder="रकम" required />
+    <button type="submit">सेभ गर्नुहोस्</button>
+    <button type="button" class="secondary" id="installBtn" hidden>इन्स्टल गर्नुहोस्</button>
+  </form>
+
+  <ul id="list"></ul>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbx8jieseqWdw3lBigB0iM5yd0OmUNaoN6lQYQsoXD369GnPa2FqOpc36BSTjCsnqcUb3w/exec';
+    const statusEl = document.getElementById('status');
+    const listEl = document.getElementById('list');
+    const installBtn = document.getElementById('installBtn');
+    let deferredPrompt = null;
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js');
+      });
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtn.hidden = false;
+    });
+
+    installBtn.addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      installBtn.hidden = true;
+    });
+
+    async function loadItems() {
+      statusEl.textContent = 'डेटा लोड हुँदैछ...';
+      try {
+        const res = await fetch(API_URL);
+        const data = await res.json();
+        const items = Array.isArray(data) ? data : (data.items || []);
+        listEl.innerHTML = items.map(item =>
+          `<li><span>${escapeHtml(item.name || item.title || JSON.stringify(item))}</span><strong>${item.amount !== undefined ? Number(item.amount).toLocaleString() : ''}</strong></li>`
+        ).join('');
+        statusEl.textContent = `जम्मा ${items.length} रेकर्ड`;
+      } catch (err) {
+        statusEl.textContent = 'लोड गर्न सकिएन: ' + err.message;
+      }
+    }
+
+    document.getElementById('entryForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('name').value.trim();
+      const amount = document.getElementById('amount').value;
+      statusEl.textContent = 'सेभ हुँदैछ...';
+
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ name, amount })
+        });
+        await res.text();
+        e.target.reset();
+        await loadItems();
+      } catch (err) {
+        statusEl.textContent = 'सेभ भएन: ' + err.message;
+      }
+    });
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    loadItems();
+  </script>
+</body>
+</html>
